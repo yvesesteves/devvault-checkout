@@ -1,0 +1,121 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrderStatus {
+  PENDING
+  AWAITING_PAYMENT
+  PAID
+  FAILED
+  CANCELLED
+}
+
+enum PaymentProvider {
+  PAGSMILE
+  MOCK
+}
+
+enum PaymentMethod {
+  PIX
+  CREDIT_CARD
+  BOLETO
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  name        String
+  tagline     String
+  description String
+  category    String
+  priceCents  Int      @map("price_cents")
+  currency    String   @default("BRL")
+  imageUrl    String   @map("image_url")
+  features    String[]
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  orders Order[]
+
+  @@map("products")
+}
+
+model Order {
+  id               String      @id @default(uuid())
+  orderNumber      String      @unique @map("order_number")
+  productId        String      @map("product_id")
+  quantity         Int         @default(1)
+  unitPriceCents   Int         @map("unit_price_cents")
+  totalCents       Int         @map("total_cents")
+  currency         String      @default("BRL")
+  status           OrderStatus @default(PENDING)
+  customerName     String      @map("customer_name")
+  customerEmail    String      @map("customer_email")
+  customerDocument String      @map("customer_document")
+  customerPhone    String?     @map("customer_phone")
+  idempotencyKey   String?     @unique @map("idempotency_key")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  product  Product   @relation(fields: [productId], references: [id])
+  payments Payment[]
+
+  @@index([status])
+  @@index([customerEmail])
+  @@index([createdAt(sort: Desc)])
+  @@map("orders")
+}
+
+model Payment {
+  id            String          @id @default(uuid())
+  orderId       String          @map("order_id")
+  provider      PaymentProvider
+  method        PaymentMethod
+  externalId    String?         @unique @map("external_id")
+  status        PaymentStatus   @default(INITIATED)
+  amountCents   Int             @map("amount_cents")
+  currency      String          @default("BRL")
+  checkoutUrl   String?         @map("checkout_url")
+  qrCodeText    String?         @map("qr_code_text")
+  failureReason String?         @map("failure_reason")
+  rawResponse   Json?           @map("raw_response")
+  expiresAt     DateTime?       @map("expires_at")
+  paidAt        DateTime?       @map("paid_at")
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([status])
+  @@map("payments")
+}
+
+model WebhookEvent {
+  id                String          @id @default(uuid())
+  provider          PaymentProvider
+  eventKey          String          @unique @map("event_key")
+  externalPaymentId String?         @map("external_payment_id")
+  eventType         String          @map("event_type")
+  payload           Json
+  processed         Boolean         @default(false)
+  processedAt       DateTime?       @map("processed_at")
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  @@index([externalPaymentId])
+  @@map("webhook_events")
+}
